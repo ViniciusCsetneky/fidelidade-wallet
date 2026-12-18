@@ -1,0 +1,14 @@
+{
+  "name": "fidelidade-wallet",
+  "version": "0.1.0",
+  "description": "Cartão fidelidade digital com carimbos, painel de balcão e integração com a Carteira do Google. Zero dependências.",
+  "private": true,
+  "type": "module",
+  "main": "src/server.mjs",
+  "scripts": {
+    "start": "node src/server.mjs",
+    "dev": "node --watch src/server.mjs"
+  },
+  "engines": { "node": ">=20" },
+  "keywords": ["fidelidade", "loyalty", "google-wallet", "nodejs", "qrcode"]
+}

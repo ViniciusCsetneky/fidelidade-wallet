@@ -1,0 +1,16 @@
+# Configuração local e credenciais: nunca versionar
+config.json
+chave-google*.json
+*.pem
+*.key
+.env
+.env.*
+
+# Dados dos clientes (nome e WhatsApp)
+dados/
+
+# Node e sistema
+node_modules/
+*.tmp
+*.log
+.DS_Store

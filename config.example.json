@@ -1,0 +1,17 @@
+{
+  "porta": 8790,
+  "pinPainel": "1234",
+  "loja": {
+    "nome": "Barbearia Modelo",
+    "programa": "Clube de Carimbos",
+    "premio": "1 corte grátis",
+    "meta": 10,
+    "cor": "#1f2937",
+    "logoUrl": "https://farm4.staticflickr.com/3723/11177041115_6e6a3b6f49_o.jpg"
+  },
+  "google": {
+    "issuerId": "",
+    "arquivoChave": "chave-google.json",
+    "classeSufixo": "fidelidade_v1"
+  }
+}

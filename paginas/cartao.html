@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meu cartão · {{LOJA}}</title>
+<style>
+  :root { --cor: {{COR}}; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f3f4f6; color: #111827; min-height: 100vh; display: grid; place-items: center; padding: 20px; }
+  .wrap { width: 100%; max-width: 400px; display: grid; gap: 16px; }
+  .cartao { background: var(--cor); color: #fff; border-radius: 20px; padding: 22px; box-shadow: 0 12px 30px rgba(0,0,0,.18); }
+  .cartao header { display: flex; justify-content: space-between; align-items: baseline; }
+  .cartao small { opacity: .75; text-transform: uppercase; letter-spacing: .08em; font-size: 12px; }
+  .cartao h1 { margin: 4px 0 0; font-size: 22px; }
+  .contador { font-size: 28px; font-weight: 800; }
+  .pontos { display: grid; grid-template-columns: repeat(5, 1fr); gap: 10px; margin: 20px 0; }
+  .pontos span { aspect-ratio: 1; border-radius: 50%; border: 2px dashed rgba(255,255,255,.5); display: grid; place-items: center; font-size: 18px; }
+  .pontos span.ok { background: #fff; border-style: solid; border-color: #fff; color: var(--cor); }
+  .pontos span.ok::after { content: '✓'; font-weight: 800; }
+  .premio { background: rgba(255,255,255,.14); border-radius: 12px; padding: 12px 14px; font-size: 14px; }
+  .premio.liberado { background: #fde047; color: #111827; font-weight: 700; }
+  .qr { background: #fff; border-radius: 16px; padding: 18px; text-align: center; }
+  .qr svg { width: 180px; height: 180px; }
+  .qr code { display: block; font-size: 22px; letter-spacing: .2em; font-weight: 700; margin-top: 6px; }
+  .qr p { margin: 6px 0 0; color: #6b7280; font-size: 13px; }
+  .gwallet { display: flex; align-items: center; justify-content: center; gap: 10px; background: #000; color: #fff; text-decoration: none; border-radius: 999px; padding: 14px; font-weight: 600; }
+  .gwallet svg { width: 22px; height: 22px; }
+  .aviso { font-size: 13px; color: #6b7280; text-align: center; margin: 0; }
+  .erro { text-align: center; color: #b91c1c; }
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><p class="aviso">Carregando…</p></div>
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script>
+  const id = location.pathname.split('/').pop();
+  const app = document.getElementById('app');
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt != null) e.textContent = txt; return e; };
+
+  async function carregar() {
+    const r = await fetch('/api/cartoes/' + id);
+    const c = await r.json();
+    if (!r.ok) { app.replaceChildren(el('p', 'erro', c.erro)); return; }
+    localStorage.setItem('meuCartao', id);
+
+    const cartao = el('section', 'cartao');
+    const header = el('header');
+    const ident = el('div');
+    ident.append(el('small', null, c.loja.nome), el('h1', null, c.nome));
+    header.append(ident, el('div', 'contador', `${c.carimbos}/${c.meta}`));
+    const pontos = el('div', 'pontos');
+    for (let i = 0; i < c.meta; i++) pontos.append(el('span', i < c.carimbos ? 'ok' : ''));
+    const premio = el('div', 'premio' + (c.premioLiberado ? ' liberado' : ''),
+      c.premioLiberado ? `🎉 Prêmio liberado: ${c.loja.premio}. Mostre no balcão!` : `Faltam ${c.meta - c.carimbos} para ganhar ${c.loja.premio}.`);
+    cartao.append(header, pontos, premio);
+
+    const qrBox = el('section', 'qr');
+    try {
+      const qr = qrcode(0, 'M'); qr.addData(location.origin + '/c/' + c.id); qr.make();
+      qrBox.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 2, scalable: true });
+    } catch { /* sem internet para a lib do QR: fica só o código */ }
+    qrBox.append(el('code', null, c.id), el('p', null, 'Mostre no balcão a cada visita'));
+
+    const partes = [cartao];
+    if (c.linkGoogle) {
+      const a = el('a', 'gwallet');
+      a.href = c.linkGoogle; a.target = '_blank'; a.rel = 'noopener';
+      a.innerHTML = '<svg viewBox="0 0 24 24" fill="none"><rect x="2" y="5" width="20" height="15" rx="3" fill="#fff"/><rect x="2" y="5" width="20" height="5" rx="2" fill="#4285F4"/><rect x="2" y="9" width="20" height="4" fill="#34A853"/><rect x="2" y="12" width="20" height="4" fill="#FBBC04"/><rect x="2" y="15" width="20" height="5" rx="2" fill="#EA4335"/></svg><span></span>';
+      a.querySelector('span').textContent = 'Adicionar à Carteira do Google';
+      partes.push(a);
+    }
+    partes.push(qrBox, el('p', 'aviso', c.linkGoogle ? 'iPhone? Salve este link na tela de início (Compartilhar → Adicionar à Tela de Início).' : 'Salve este link na tela de início do celular para achar o cartão rápido.'));
+    app.replaceChildren(...partes);
+  }
+  carregar();
+  setInterval(() => document.visibilityState === 'visible' && carregar(), 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Painel · {{LOJA}}</title>
+<style>
+  :root { --cor: {{COR}}; }
+  * { box-sizing: border-box; }
+  body { margin: 0; overflow-x: hidden; font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; background: #f3f4f6; color: #111827; }
+  header { background: var(--cor); color: #fff; padding: 16px 20px; display: flex; justify-content: space-between; align-items: center; }
+  header h1 { margin: 0; font-size: 18px; }
+  header small { opacity: .8; }
+  main { max-width: 720px; min-width: 0; margin: 0 auto; padding: 16px; display: grid; gap: 16px; }
+  .bloco { background: #fff; border-radius: 16px; padding: 16px; box-shadow: 0 4px 14px rgba(0,0,0,.05); }
+  .linha { display: flex; gap: 8px; }
+  input { font: inherit; padding: 12px 14px; border: 1px solid #d1d5db; border-radius: 12px; flex: 1; width: 100%; text-transform: uppercase; letter-spacing: .15em; font-weight: 700; min-width: 0; }
+  button { font: inherit; font-weight: 700; padding: 12px 16px; border: 0; border-radius: 12px; background: var(--cor); color: #fff; cursor: pointer; }
+  button.sec { background: #e5e7eb; color: #111827; }
+  button.ouro { background: #eab308; color: #111827; }
+  video { width: 100%; border-radius: 12px; margin-top: 12px; display: none; background: #000; }
+  .resultado { margin-top: 12px; padding: 14px; border-radius: 12px; display: none; }
+  .resultado.ok { display: block; background: #dcfce7; }
+  .resultado.erro { display: block; background: #fee2e2; }
+  .resultado .acoes { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+  .totais { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .totais div { background: #fff; border-radius: 14px; padding: 14px; text-align: center; }
+  .totais b { display: block; font-size: 26px; }
+  .totais span { font-size: 12px; color: #6b7280; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  td, th { text-align: left; padding: 8px 4px; overflow-wrap: anywhere; border-bottom: 1px solid #f3f4f6; }
+  th { color: #6b7280; font-weight: 600; font-size: 12px; text-transform: uppercase; }
+  tr.liberado td { background: #fef9c3; }
+  .status { font-size: 12px; color: #6b7280; }
+  #login { max-width: 320px; margin: 60px auto; }
+</style>
+</head>
+<body>
+<header><div><h1>{{LOJA}}</h1><small>Painel do balcão</small></div><button class="sec" id="sair" hidden>Sair</button></header>
+
+<div id="login" class="bloco">
+  <form id="formPin" class="linha"><input id="pin" type="password" inputmode="numeric" placeholder="PIN" autocomplete="current-password"><button>Entrar</button></form>
+  <p class="status" id="erroPin"></p>
+</div>
+
+<main id="app" hidden>
+  <section class="bloco">
+    <form id="formCodigo" class="linha">
+      <input id="codigo" placeholder="CÓDIGO" maxlength="80" autocomplete="off">
+      <button>+1 carimbo</button>
+    </form>
+    <div class="linha" style="margin-top:8px"><button class="sec" id="camera" type="button" style="flex:1">📷 Ler QR com a câmera</button></div>
+    <video id="video" playsinline muted></video>
+    <div class="resultado" id="resultado"></div>
+  </section>
+  <section class="totais" id="totais"></section>
+  <section class="bloco">
+    <table><thead><tr><th>Cliente</th><th>Código</th><th>Carimbos</th><th>Prêmios</th></tr></thead><tbody id="lista"></tbody></table>
+    <p class="status" id="statusGoogle"></p>
+  </section>
+</main>
+
+<script>
+  let pin = sessionStorage.getItem('pin') || '';
+  const $ = (id) => document.getElementById(id);
+  const el = (tag, txt) => { const e = document.createElement(tag); if (txt != null) e.textContent = txt; return e; };
+
+  async function api(caminho, corpo) {
+    const r = await fetch('/api/painel/' + caminho, { method: corpo ? 'POST' : 'GET', headers: { 'x-pin': pin, 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
+    const j = await r.json();
+    if (r.status === 401) { sair(); throw new Error(j.erro); }
+    return { ok: r.ok, ...j };
+  }
+
+  function sair() { pin = ''; sessionStorage.removeItem('pin'); $('app').hidden = true; $('sair').hidden = true; $('login').hidden = false; }
+  $('sair').onclick = sair;
+
+  $('formPin').onsubmit = async (e) => {
+    e.preventDefault(); pin = $('pin').value;
+    try { await atualizar(); sessionStorage.setItem('pin', pin); } catch (err) { $('erroPin').textContent = err.message; }
+  };
+
+  async function atualizar() {
+    const j = await api('resumo');
+    $('login').hidden = true; $('app').hidden = false; $('sair').hidden = false;
+    $('totais').replaceChildren(...[['clientes', 'clientes'], ['carimbosHoje', 'carimbos hoje'], ['premiosResgatados', 'prêmios resgatados']].map(([k, rot]) => {
+      const d = el('div'); d.append(el('b', j.totais[k]), el('span', rot)); return d;
+    }));
+    $('lista').replaceChildren(...j.cartoes.map((c) => {
+      const tr = el('tr'); if (c.premioLiberado) tr.className = 'liberado';
+      tr.append(el('td', c.nome), el('td', c.id), el('td', `${c.carimbos}/${c.meta}`), el('td', c.resgates));
+      tr.style.cursor = 'pointer'; tr.onclick = () => { $('codigo').value = c.id; $('codigo').focus(); };
+      return tr;
+    }));
+    $('statusGoogle').textContent = 'Carteira do Google: ' + j.google;
+  }
+
+  function mostrar(j, codigo) {
+    const box = $('resultado');
+    box.className = 'resultado ' + (j.ok ? 'ok' : 'erro');
+    box.replaceChildren();
+    if (!j.ok) box.append(el('strong', j.erro));
+    const c = j.cartao;
+    if (c) {
+      box.append(el('div', `${c.nome} · ${c.id} · ${c.carimbos}/${c.meta} carimbos`));
+      if (c.premioLiberado) box.append(el('div', '🎉 Prêmio liberado!'));
+      const acoes = el('div'); acoes.className = 'acoes';
+      const b = (txt, cls, acao) => { const x = el('button', txt); x.type = 'button'; x.className = cls; x.onclick = () => executar(acao, c.id); return x; };
+      if (c.premioLiberado) acoes.append(b('Entregar prêmio', 'ouro', 'resgatar'));
+      if (c.carimbos > 0) acoes.append(b('Desfazer último', 'sec', 'desfazer'));
+      box.append(acoes);
+    }
+  }
+
+  async function executar(acao, codigo) {
+    const j = await api(acao, { codigo });
+    mostrar(j, codigo);
+    if (j.ok && navigator.vibrate) navigator.vibrate(80);
+    atualizar();
+  }
+
+  $('formCodigo').onsubmit = (e) => { e.preventDefault(); const v = $('codigo').value.trim(); if (v) { executar('carimbar', v); $('codigo').value = ''; } };
+
+  // Leitura de QR: BarcodeDetector (Chrome/Android). Câmera só funciona em https ou localhost.
+  let fluxo = null;
+  $('camera').onclick = async () => {
+    if (fluxo) return pararCamera();
+    if (!('BarcodeDetector' in window)) return mostrar({ ok: false, erro: 'Este navegador não lê QR. Use o Chrome no Android ou digite o código.' });
+    if (!isSecureContext) return mostrar({ ok: false, erro: 'A câmera só abre em https ou localhost. Digite o código por enquanto.' });
+    try {
+      fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+    } catch { return mostrar({ ok: false, erro: 'Sem permissão para a câmera.' }); }
+    const video = $('video'); video.srcObject = fluxo; video.style.display = 'block'; await video.play();
+    $('camera').textContent = '✖ Fechar câmera';
+    const detector = new BarcodeDetector({ formats: ['qr_code'] });
+    const loop = async () => {
+      if (!fluxo) return;
+      try {
+        const [cod] = await detector.detect(video);
+        if (cod) { pararCamera(); return executar('carimbar', cod.rawValue); }
+      } catch {}
+      requestAnimationFrame(loop);
+    };
+    loop();
+  };
+  function pararCamera() {
+    fluxo?.getTracks().forEach((t) => t.stop()); fluxo = null;
+    $('video').style.display = 'none'; $('camera').textContent = '📷 Ler QR com a câmera';
+  }
+
+  if (pin) atualizar().catch(() => {});
+  setInterval(() => !$('app').hidden && document.visibilityState === 'visible' && atualizar().catch(() => {}), 20000);
+</script>
+</body>
+</html>
